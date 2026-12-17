@@ -5,6 +5,48 @@ Lo escribe la sesión de Claude Code que trabaja el repo. Lo más nuevo arriba.
 
 ---
 
+# 17-dic-2026 · PDF del cliente con plano, sin desglose de precios
+
+**Medido aquí: `pruebas/el-desglose.spec.mjs`, 7 de 7 (dos nuevas para el modo
+«plano»). Batería completa 178, pasan 178 (el único rojo era `exceljs` sin
+instalar en el contenedor; con la dependencia puesta, 5 de 5 en el Excel del
+cliente).**
+
+Mike: «Quiero un PDF para cliente, pero que dé el total del producto y abajo
+sólo el croquis del plano y los componentes enlistados pero sin desglose de
+componentes.»
+
+## Qué había
+
+El botón **«PDF cliente con condiciones»** y, pegada a él, la casilla
+**«Desglosar componentes»**: marcada, el PDF trae la tabla de precios por
+componente de cada mueble y las páginas del plano; sin marcar, sólo los muebles
+con su precio, subtotal, IVA y total. Dos comportamientos, un botón más una
+casilla.
+
+## Qué quedó: un tercer modo, en su propio botón
+
+`exportClientePDF` ahora toma un `modo`:
+- **sin argumento** → sigue la casilla, como siempre (desglose o simple);
+- **`"plano"`** (el botón nuevo **«PDF cliente con plano»**) → el total de cada
+  mueble (nombre, imagen, $/u × cant. = subtotal), y **abajo el croquis del
+  plano con sus círculos numerados y la lista de componentes** (módulo y
+  descripción, sin precios), pero **sin la tabla de precios por componente**.
+
+El resto del PDF del cliente no cambia: materiales, Resumen/Total, el anexo de
+condiciones y la firma. El resumen económico sale **idéntico** al desglosado:
+se quita la tabla, no el dinero (lo verifica una de las pruebas nuevas).
+
+Se hizo **botón nuevo**, no una tercera posición de la casilla, para no tocar
+los dos comportamientos de siempre ni lo que se guarda en la cotización. El
+botón no mueve la casilla (otra prueba nueva lo fija).
+
+Un detalle: el botón de siempre pasaba a React el evento como primer argumento;
+ahora que `exportClientePDF` lee un `modo`, se envolvió en `() =>
+exportClientePDF()` para que el evento no se cuele como modo.
+
+---
+
 # 27-nov-2026 · El Excel del cliente: la propuesta del PDF, con desglose
 
 **Medido aquí: `pruebas/el-excel-del-cliente.spec.mjs`, 5 de 5. Batería

@@ -85,8 +85,8 @@ async function abrirApp({ cotizacion }) {
   return { ctx, p, errores, escrituras };
 }
 const casilla = (p) => p.locator('[data-campo="desglosar"]');
-async function pdf(ctx, p) {
-  const [w] = await Promise.all([ctx.waitForEvent('page'), p.getByRole('button', { name: 'PDF cliente con condiciones' }).click()]);
+async function pdf(ctx, p, boton = 'PDF cliente con condiciones') {
+  const [w] = await Promise.all([ctx.waitForEvent('page'), p.getByRole('button', { name: boton }).click()]);
   await w.waitForLoadState('domcontentloaded');
   const texto = await w.locator('body').innerText();
   const tablas = await w.locator('tr[data-comp]').count();
@@ -164,6 +164,37 @@ test('una cotización guardada ANTES de que existiera la opción se sigue imprim
   try {
     assert.equal(await casilla(b.p).isChecked(), false, 'guardada sin desglose, abre sin desglose');
   } finally { await b.ctx.close(); }
+});
+
+test('«PDF cliente con plano»: el total del mueble y el croquis con la lista, pero sin la tabla de precios por componente', async () => {
+  // Mike, 17-dic-2026: «quiero un PDF para cliente, pero que dé el total del
+  // producto y abajo sólo el croquis del plano y los componentes enlistados
+  // pero sin desglose de componentes». Va en su propio botón, sin tocar los
+  // otros dos ni la casilla.
+  const { ctx, p, errores } = await abrirApp({ cotizacion: cotizacionCon(VERSION) });
+  try {
+    const d = await pdf(ctx, p, 'PDF cliente con plano');
+    assert.equal(d.tablas, 0, 'sin la tabla de precios por componente');
+    assert.equal(d.planos, 1, 'pero sí el croquis del plano con los componentes enlistados');
+    assert.ok(/Cocina integral/.test(d.texto), 'el mueble sigue, con su total');
+    assert.ok(/Gabinete/.test(d.texto), 'y la lista de componentes bajo el plano');
+    assert.ok(/Subtotal/.test(d.resumen) && /IVA/.test(d.resumen) && /Total/.test(d.resumen), 'con subtotal, IVA y total');
+    assert.ok(/Condiciones de Contrataci/.test(d.texto), 'y las condiciones y la firma siguen');
+    // El resumen económico es el mismo del PDF de siempre: se quita la tabla,
+    // no el dinero.
+    const con = await pdf(ctx, p);
+    assert.equal(d.resumen, con.resumen, 'mismo subtotal, mismo IVA, mismo total que el desglosado');
+    assert.deepEqual(errores, [], 'sin errores de JavaScript');
+  } finally { await ctx.close(); }
+});
+
+test('el botón «PDF cliente con plano» no mueve la casilla ni cambia lo que se guarda', async () => {
+  const { ctx, p } = await abrirApp({ cotizacion: cotizacionCon(VERSION) });
+  try {
+    assert.equal(await casilla(p).isChecked(), true, 'la casilla amanece marcada');
+    await pdf(ctx, p, 'PDF cliente con plano');
+    assert.equal(await casilla(p).isChecked(), true, 'y sigue marcada: el botón es aparte');
+  } finally { await ctx.close(); }
 });
 
 test.after(async () => { await navegador.close(); servidor.close(); });
