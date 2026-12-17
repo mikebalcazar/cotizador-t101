@@ -7031,12 +7031,15 @@ function HojaCotizacion({
 
   const exportes = !soloVer || modoVer ? h("div", { className: "h-exportes no-print", "data-hoja": "exportes" },
     h("span", { className: "h-aviso", style: { marginRight: "auto", marginTop: 0 } }, "Otros documentos:"),
-    h("button", { className: "btn", onClick: exportClientePDF, title: "El PDF de siempre, con las condiciones de contratación y la firma" }, "PDF cliente con condiciones"),
+    h("button", { className: "btn", onClick: () => exportClientePDF(), title: "El PDF de siempre, con las condiciones de contratación y la firma" }, "PDF cliente con condiciones"),
     /* Pegada al botón del PDF y no en Configuración: es una decisión por
        cliente y se toma al momento de mandarlo. Marcada, es lo de siempre. */
     h("label", { className: "desglose-casilla", title: "Marcada: el PDF trae la tabla de componentes de cada mueble y las páginas del plano. Sin marcar: sólo la lista de muebles con su precio, subtotal, IVA y total." },
       h("input", { type: "checkbox", "data-campo": "desglosar", checked: !!desglosar, disabled: !setDesglosar, onChange: e => setDesglosar && setDesglosar(e.target.checked) }),
       " Desglosar componentes"),
+    /* Mike, 17-dic: el total de cada mueble y, abajo, el croquis con la lista
+       de componentes, pero sin la tabla de precios por componente. */
+    h("button", { className: "btn", onClick: () => exportClientePDF("plano"), title: "El total de cada mueble y, abajo, el croquis del plano con los componentes enlistados, pero sin la tabla de precios por componente" }, "PDF cliente con plano"),
     h("button", { className: "btn", onClick: exportPDF }, "PDF interno"),
     h("button", { className: "btn", onClick: exportPresupuestoPDF }, "Presupuesto"),
     h("button", { className: "btn", onClick: exportClienteExcel }, "Excel arq"),
@@ -9393,7 +9396,19 @@ function Cotizador({
       alert("Error al generar el Excel del cliente: " + (err.message || err));
     }
   };
-  const exportClientePDF = () => {
+  /* El PDF del cliente, en tres modos (Mike, 17-dic-2026: «quiero un PDF para
+   * cliente, pero que dé el total del producto y abajo sólo el croquis del
+   * plano y los componentes enlistados pero sin desglose de componentes»):
+   *   · "desglose": la tabla de precios por componente y las páginas del plano
+   *     (lo de la casilla «Desglosar componentes» marcada);
+   *   · "simple": sólo los muebles con su precio (la casilla sin marcar);
+   *   · "plano": el total de cada mueble y, abajo, el croquis con sus círculos
+   *     y la lista de componentes, PERO sin la tabla de precios por componente.
+   * Sin argumento sigue la casilla, como siempre. */
+  const exportClientePDF = (modo) => {
+    const modoReal = modo || (desglosar ? "desglose" : "simple");
+    const conTabla = modoReal === "desglose";       // la tabla de precios por componente
+    const conPlano = modoReal === "desglose" || modoReal === "plano"; // el croquis y la lista
     const fd = new Date().toLocaleDateString("es-MX", {
       year: "numeric",
       month: "long",
@@ -9427,7 +9442,7 @@ function Cotizador({
         const p = precios && precios[k];
         return '<tr data-comp>' + '<td style="text-align:center" data-comp-num>' + circulo(numComp(c, k)) + '</td>' + '<td><div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#0080C1">' + c.modulo + '</div><div style="font-weight:600;font-size:12px">' + c.desc + '</div></td>' + '<td style="color:#666;font-size:11px">' + spec + '</td>' + '<td class="num" data-comp-unit style="text-align:right;white-space:nowrap">' + (p ? $(p.unit) : "") + '</td>' + '<td class="num" data-comp-cant style="text-align:center">' + (p ? cant(p.cant) : "") + '</td>' + '<td class="num" data-comp-sub style="text-align:right;font-weight:700;white-space:nowrap">' + (p ? $(p.subtotal) : "") + '</td></tr>';
       }).join("");
-      const tabla = !desglosar ? (m.descripcion ? '<div style="font-size:11px;color:#666">' + m.descripcion + '</div>' : "") : compRows ? '<table><thead><tr><th style="width:6%;text-align:center">#</th><th style="width:26%">Componente</th><th style="width:32%">Descripción</th><th style="width:13%;text-align:right">P. unitario</th><th style="width:8%;text-align:center">Cant.</th><th style="width:15%;text-align:right">Subtotal</th></tr></thead>' + '<tbody>' + compRows + '</tbody></table>' : (m.descripcion ? '<div style="font-size:11px;color:#666">' + m.descripcion + '</div>' : "");
+      const tabla = !conTabla ? (m.descripcion ? '<div style="font-size:11px;color:#666">' + m.descripcion + '</div>' : "") : compRows ? '<table><thead><tr><th style="width:6%;text-align:center">#</th><th style="width:26%">Componente</th><th style="width:32%">Descripción</th><th style="width:13%;text-align:right">P. unitario</th><th style="width:8%;text-align:center">Cant.</th><th style="width:15%;text-align:right">Subtotal</th></tr></thead>' + '<tbody>' + compRows + '</tbody></table>' : (m.descripcion ? '<div style="font-size:11px;color:#666">' + m.descripcion + '</div>' : "");
       return '<div class="mb">' + '<div class="mbh">' + '<div style="display:flex;align-items:center;flex:1;min-width:0">' + imgTag + '<div style="font-size:14px;font-weight:700;flex:1;min-width:0">' + m.nombre + '</div>' + '</div>' + '<div style="display:flex;align-items:center;gap:14px;font-size:11px;color:#888;flex-shrink:0">' + '<span class="num">' + $(precioNeto) + '/u</span>' + '<span class="num">× ' + q + '</span>' + '<span class="num" style="font-size:14px;font-weight:700;color:#0080C1">' + $(subtotalNeto) + '</span>' + '</div>' + '</div>' + tabla + '</div>';
     }).join("");
     const baseConFlete = PH.subtotal;
@@ -9436,9 +9451,9 @@ function Cotizador({
      * numerados (Mike, 23-sep): el número es el mismo de la tabla, para que
      * el cliente relacione lo que se cobra con su lugar. */
     const planos = muebles.map((m, i) => {
-      // Sin desglose tampoco van los planos: sus números remiten a la tabla
-      // de componentes, que no está.
-      if (!desglosar || esManual(m) || !m.plano || !m.plano.src) return "";
+      // Sin croquis tampoco van los planos: sus números remiten a la lista
+      // de componentes. En el modo "plano" sí van, aunque no haya tabla.
+      if (!conPlano || esManual(m) || !m.plano || !m.plano.src) return "";
       const comps = m.componentes || [];
       const pines = comps.map((c, k) => c.pos ? '<span class="nc pin" style="left:' + (c.pos.x * 100).toFixed(3) + '%;top:' + (c.pos.y * 100).toFixed(3) + '%">' + numComp(c, k) + '</span>' : "").join("");
       const lista = comps.map((c, k) => '<div style="display:flex;gap:8px;align-items:center;font-size:11px;padding:3px 0">' + circulo(numComp(c, k)) + '<span><b>' + c.modulo + '</b> ' + c.desc + '</span></div>').join("");
